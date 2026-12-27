@@ -1142,8 +1142,9 @@ const SERVER=(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&localStorage
 if(SERVER){const acc=get(KEY+'srv',null),base=SERVER.replace(/\/$/,'');
  if(!acc){const gate=el('div','gate'),card=el('div','pcard'),field=(ph,type)=>{const i=el('input','sin');i.placeholder=ph;i.type=type||'text';card.append(i);return i};
   card.append(el('b','mtitle','NEXORA'));const name=field('اسم'),user=field('نام کاربری'),pass=field('رمز (حداقل ۸ نویسه)','password'),invite=field('کد دعوت (فقط برای ثبت‌نام)'),err=el('p','snote');user.dir=invite.dir='ltr';
-  const send_=path=>async()=>{err.textContent='صبر کن…';try{const r=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name.value,username:user.value,password:pass.value,invite:invite.value})}),d=await r.json();
+  const send_=path=>async()=>{err.textContent='صبر کن…';try{const r=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name.value,username:user.value,password:pass.value,invite:invite.value,device:localStorage.getItem('nx_dev_'+user.value.trim().toLowerCase())})}),d=await r.json();
     if(!r.ok)return err.textContent=d.error;
+    if(d.device)localStorage.setItem('nx_dev_'+d.username.toLowerCase(),d.device);
     /* گفتگوهای هر حساب جدا می‌ماند؛ حساب دیگر آن‌ها را نمی‌بیند */
     let slot=KEY.slice(5);const owner=get(KEY+'owner',null);
     if(owner&&owner!==d.uid){slot='_u'+d.uid;const accs=get('nx_accs',['']);if(!accs.includes(slot))put('nx_accs',[...accs,slot]);localStorage.setItem('nx_acc',slot)}
@@ -1177,9 +1178,13 @@ if(SERVER){const acc=get(KEY+'srv',null),base=SERVER.replace(/\/$/,'');
    for(const x of groups){let c=chats.find(k=>k.gid===x.id);if(!c){c={gid:x.id,c:'#8b5cf6',m:[],perm:{}};chats.unshift(c)}
     Object.assign(c,{n:x.name,k:x.kind,bio:x.bio,photo:x.photo,members:x.members,admins:x.admins,mine:x.mine,admin:x.admin})}
    const gone=cur?.gid&&!ids.has(cur.gid);chats=chats.filter(c=>!c.gid||ids.has(c.gid));if(gone&&$('#app').classList.contains('open'))$('#back').click();save();list()};
+  const asked=new Set();
+  const askInvites=list_=>{for(const x of list_){if(asked.has(x.id))continue;asked.add(x.id);
+    const answer=accept=>api('/invite/'+x.id,{accept}).then(()=>{asked.delete(x.id);gv=''}).catch(e=>{asked.delete(x.id);oops(e)});
+    confirmG(`«${x.by}» تو را به ${x.kind==='ch'?'کانال':'گروه'} «${x.name}» دعوت کرده است. می‌پیوندی؟`,()=>answer(true),()=>answer(false))}};
   const sync=async()=>{if(syncing||document.hidden)return;syncing=true;let more=false;try{
     const pend=chats.flatMap(c=>c.m.filter(m=>m.me&&m.sid&&m.st!=='seen')).slice(-100),d=await api('/sync?after='+mid+'&gv='+gv+'&p='+pend.map(m=>m.sid)+presQ());
-    if(d.groups)applyGroups(d.groups);gv=d.gv;
+    if(d.groups)applyGroups(d.groups);gv=d.gv;askInvites(d.invites||[]);
     for(const c of chats)if(c.peer&&!isG(c)){if(d.lastSeen[c.peer])c.seenAt=d.lastSeen[c.peer];else delete c.seenAt}
     setOnline(d.online);setActs(d.acts||{});
     for(const m of pend){const st=d.states[m.sid];if(st&&st!==m.st)setSt(m,st)}
